@@ -7,7 +7,7 @@ A LUNA Add On that generates audio with [Stable Audio 3.0](https://docs.stabilit
 ## What it does
 
 - **Text to audio.** Write a prompt, pick a length from 1 to 380 seconds, generate.
-- **Audio to audio.** Drop in a WAV or MP3 and transform it toward a prompt. A strength slider sets how far it moves from the clip.
+- **Audio to audio.** Drop in a WAV or MP3, or take the selected range of a track straight from the LUNA timeline, and transform it toward a prompt. A strength slider sets how far it moves from the clip.
 - **Inpaint.** Drag across the clip's waveform to regenerate one section, or switch to Extend and drag out from either end to add audio before or after it.
 - **Into the session.** Listen to the result, then add it at the playhead or the start of the session, on a new stereo track or an existing audio track. The new track and clip are one undo step.
 - **Chain results.** "Use as input" carries a result into audio to audio or inpaint.
@@ -27,7 +27,7 @@ An early build. The request code, the region maths and placing a clip are covere
 
 Known limits:
 
-- The input clip comes from a file you drop or choose, not yet from a selection on the LUNA timeline.
+- Taking the input from the LUNA timeline bounces the selected range of one track to a WAV file. LUNA asks once where to write it and reuses that file. It works only in the Add On’s window inside LUNA, not in a browser.
 - Output is always WAV, at 8 sampling steps with a random seed.
 - Input clips must be 6 to 380 seconds long and fit the API's 100 MB request limit.
 
