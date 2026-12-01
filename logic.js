@@ -214,6 +214,37 @@ const AddOnLogic = {
   },
 
   /**
+   * Wait for a render to finish. `render.done()` hears of it by push, and a render that
+   * finished before anything was listening pushes nothing more, so the node is also read
+   * directly now and then. Rejects with the state as `code` when it was aborted or failed, and
+   * with `removed` when LUNA has already dropped the node.
+   */
+  async renderSettled(render, { pollMs = 400, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+    let over = false;
+    const pushed = render.done().finally(() => (over = true));
+    const polled = (async () => {
+      for (;;) {
+        await sleep(pollMs);
+        if (over) return;
+        const node = await render.client.raw.get(render.path, { flatvalue: true, commands: false, children: false }).catch(() => undefined);
+        if (over || node === undefined) continue;
+        const state = node.properties?.state;
+        if (state === 'completed') return;
+        if (state === undefined || state === 'aborted' || state === 'failed') {
+          throw Object.assign(new Error(`render ${state ?? 'removed'}`), { code: state ?? 'removed' });
+        }
+      }
+    })();
+    try {
+      await Promise.race([pushed, polled]);
+    } finally {
+      over = true;
+      pushed.catch(() => {});
+      polled.catch(() => {});
+    }
+  },
+
+  /**
    * Take audio out of the session: LUNA bounces `target`'s range of its track to `path` (a
    * WAV the user chose a place for; the page cannot write files itself), then serves that file
    * to this Add On's page, which reads its bytes with `readUrl`. Nothing is added to the
@@ -232,7 +263,7 @@ const AddOnLogic = {
     });
     const stop = render.progress.onChange(() => onProgress(render.progress.value ?? 0));
     try {
-      await render.done();
+      await AddOnLogic.renderSettled(render);
     } catch (e) {
       // A short offline render can finish and be dropped before it is seen to (the SDK's
       // fact 44): the file is written all the same, so only a real failure stops here.

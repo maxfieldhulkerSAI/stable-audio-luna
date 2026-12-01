@@ -309,6 +309,25 @@ describe('taking audio from the session', () => {
     expect([session.context.selectionStart.value, session.context.selectionStop.value]).toEqual([0, 32 * Luna.TICKS_PER_BEAT]);
   });
 
+  it('notices a bounce that finished before it started waiting', async () => {
+    const { engine, luna, session } = await selected();
+    const { render } = await session.bounce({ channelUids: ['Bass'], outputPaths: ['C:/Bounces/in.wav'] });
+    engine.finishRender(render.id, { state: 'completed' });
+    await engine.settled();
+    await luna.settled();
+    expect(render.state.value).toBe('running'); // nothing was listening, so nothing was heard
+    await logic.renderSettled(render, { pollMs: 10 });
+  });
+
+  it('reports a bounce that was aborted before it started waiting', async () => {
+    const { engine, luna, session } = await selected();
+    const { render } = await session.bounce({ channelUids: ['Bass'], outputPaths: ['C:/Bounces/in.wav'] });
+    engine.finishRender(render.id, { state: 'aborted' });
+    await engine.settled();
+    await luna.settled();
+    await expect(logic.renderSettled(render, { pollMs: 10 })).rejects.toMatchObject({ code: 'aborted' });
+  });
+
   it('stops when LUNA aborts the bounce', async () => {
     const { engine, luna, session } = await selected();
     const run = logic.capture(session, luna.gui, { target: logic.captureTarget(session), path: 'C:/Bounces/in.wav', addOnId: ID, readUrl: async () => wav(1) });
