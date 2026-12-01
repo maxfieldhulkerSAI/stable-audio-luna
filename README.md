@@ -16,7 +16,7 @@ Every generation costs 8 Stability credits.
 
 ## Install
 
-1. Download `Stable Audio Generator.lunaaddon` from the [latest release](../../releases/latest) and open it with LUNA 3.1.2 or later.
+1. Download `Stable.Audio.Generator.lunaaddon` from the [latest release](../../releases/latest) and open it with LUNA 3.1.2 or later.
 2. Open a session, then choose **Add Ons > Windows > Stable Audio Generator**.
 3. Allow `api.stability.ai` when LUNA asks. It is the only server the Add On talks to.
 4. Paste a [Stability API key](https://platform.stability.ai/dashboard/api-keys) and save it. LUNA keeps it in the operating system's credential store (the keychain on macOS, Credential Manager on Windows), never in the Add On's files.
