@@ -1,0 +1,27 @@
+{
+    "package_name": "Stable Audio Generator",
+    "id": "com.maxhulker.stable_audio_generator",
+    "title": "Stable Audio Generator",
+    "version": "0.2.0",
+    "manufacturer": "Max Hulker",
+    "description": "Generate audio with Stable Audio from a text prompt, transform a clip, or regenerate and extend part of one, then place the result on a track.",
+    "categories": [
+        "AI Tools"
+    ],
+    "sdk_version": "3.1.2",
+    "min_luna_version": "3.1.2",
+    "engines": [
+        "luna"
+    ],
+    "html": "index.html",
+    "target": "window",
+    "floating": true,
+    "show_with_session": true,
+    "width": 520,
+    "height": 760,
+    "network": [
+        "api.stability.ai"
+    ],
+    "min_width": 420,
+    "min_height": 520
+}

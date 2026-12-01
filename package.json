@@ -1,0 +1,15 @@
+{
+  "name": "stable-audio-luna",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Stable Audio Generator, a LUNA Add On: text to audio, audio to audio and inpainting from inside a LUNA session",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "vite": "8.3.0",
+    "vitest": "5.0.1"
+  }
+}
