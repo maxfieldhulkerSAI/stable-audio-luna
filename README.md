@@ -57,6 +57,10 @@ ua-builder pack       # Stable Audio Generator.lunaaddon
 | `fonts/` | Inter and Archivo, each under the SIL Open Font License (texts alongside). |
 | `tests/` | The test suite. |
 
+## License
+
+[MIT](LICENSE) for this project’s own code. Two things in the repo keep their own licences: `vendor/luna.global.js` is Universal Audio’s SDK bundle (Apache-2.0), and the fonts in `fonts/` are under the SIL Open Font License.
+
 ## Notes
 
 This is an independent project. It is not an official Universal Audio or Stability AI product. Stable Audio is a product of Stability AI, and LUNA is a product of Universal Audio.
