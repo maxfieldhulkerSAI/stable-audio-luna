@@ -89,7 +89,9 @@
     #drop > svg { width: 24px; height: 24px; color: var(--chrome); }
     #drop .label { margin: 0; }
     #drop .note { margin: 0; }
-    #drop .row { margin-top: 10px; }
+    #drop .row { margin-top: 10px; flex-wrap: wrap; justify-content: center; }
+    #drop .row > button { flex: none; }
+    #luna-note { margin-top: 6px !important; }
     #input-box.hot #drop { border-color: var(--accent); background: rgba(182, 168, 198, .10); }
     #input-box.hot #clip { border-color: var(--accent); }
     #clip-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
@@ -164,12 +166,14 @@
       <h2>Input clip</h2>
       <div id="drop">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><path d="M9 17v-3M12 18v-6M15 16v-2"/></svg>
-        <span class="label">Drop an audio file here</span>
+        <span class="label" id="drop-label">Drop an audio file here</span>
         <span class="note">MP3 or WAV, 6 to 380 seconds</span>
         <div class="row">
           <button id="pick">Choose a file</button>
+          <button id="from-luna" hidden>Use the LUNA selection</button>
           <button id="use-result" hidden>Use the last result</button>
         </div>
+        <span class="note" id="luna-note" hidden></span>
         <input id="file" type="file" accept=".wav,.mp3,audio/wav,audio/mpeg" hidden>
       </div>
       <div id="clip" class="card" hidden>

@@ -9,6 +9,7 @@ const ADD_ON_ID = 'com.maxhulker.stable_audio_generator'; // the manifest's id; 
 const PROMPTS_STORE = `${ADD_ON_ID}.prompts`;
 const SECONDS_STORE = `${ADD_ON_ID}.seconds`;
 const MODE_STORE = `${ADD_ON_ID}.mode`;
+const CAPTURE_STORE = `${ADD_ON_ID}.capturePath`; // where LUNA writes a bounced selection
 const CLIP_SAMPLE_RATE = 44100; // a fixed rate: the default follows the output device
 const WAVE_BARS = 240;
 const KEY_STEP_SECONDS = 1;
@@ -46,6 +47,8 @@ let inpaintMode = 'modify'; // modify | extend
 let clip = null; // the input clip: { blob, name, seconds, channels, sampleRate, peaks, url }
 let plan = null; // the inpaint region drawn on the clip (region.js)
 let drag = null; // what a drag in progress is moving
+let canCapture = false; // inside LUNA with its UI, so a selection can be bounced and read back
+let capturing = false;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const remember = (name, value) => {
@@ -164,6 +167,9 @@ function showMode() {
   $('drop').hidden = !!clip;
   $('clip').hidden = !clip;
   $('use-result').hidden = !result;
+  $('from-luna').hidden = !canCapture;
+  $('drop-label').textContent = canCapture ? 'Drop an audio file here, or take it from LUNA' : 'Drop an audio file here';
+  paintLunaNote();
   $('inpaint-modes').hidden = mode !== 'inpaint';
   $('chips').hidden = mode !== 'text';
   $('seconds-box').hidden = mode !== 'text';
@@ -236,6 +242,69 @@ function takeFile(file) {
     return;
   }
   setClip(file, file.name);
+}
+
+// ---------- The input clip, taken from the LUNA session ----------
+/** Say under the button what it would take: the selected range on the selected track. */
+function paintLunaNote() {
+  const show = canCapture && !!session && !clip && AddOnLogic.MODES[mode].needsAudio;
+  $('luna-note').hidden = !show;
+  if (!show) return;
+  const target = AddOnLogic.captureTarget(session);
+  $('luna-note').textContent = target.problem ?? `Selected in LUNA: ${R.formatTime(target.seconds)} of ${target.trackName}`;
+  $('from-luna').disabled = capturing || !!target.problem;
+}
+
+/** The bytes behind a URL LUNA serves. XMLHttpRequest, not fetch: on Windows the URL is
+ *  file:///, which fetch() refuses. */
+function readUrl(url) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', url);
+    xhr.responseType = 'arraybuffer';
+    xhr.onload = () => (xhr.response?.byteLength ? resolve(xhr.response) : reject(new Error('Could not read the file LUNA wrote.')));
+    xhr.onerror = () => reject(new Error('Could not read the file LUNA wrote.'));
+    xhr.send();
+  });
+}
+
+/** Bounce the LUNA selection to a file and load it as the input clip. The page cannot write
+ *  files, so LUNA asks once where the bounce goes; the same file is reused after that. */
+async function captureFromLuna() {
+  if (capturing || !session) return;
+  const target = AddOnLogic.captureTarget(session);
+  if (target.problem) return say(target.problem, true);
+  let path = recall(CAPTURE_STORE);
+  capturing = true;
+  paintLunaNote();
+  try {
+    if (!path) {
+      say('Choose where LUNA should write the bounced audio. It is asked once and reused.');
+      path = await luna.gui.chooseSavePath({ defaultPath: 'Stable Audio input.wav', extensions: ['wav'] });
+      if (!path) return say('');
+      remember(CAPTURE_STORE, path);
+    }
+    say(`Bouncing ${R.formatTime(target.seconds)} of ${target.trackName} in LUNA...`);
+    progress(0);
+    const taken = await AddOnLogic.capture(session, luna.gui, { target, path, addOnId: ADD_ON_ID, readUrl, onProgress: progress });
+    progress(null);
+    await setClip(new Blob([taken.bytes], { type: 'audio/wav' }), taken.name);
+    // LUNA bounces 32-bit WAVE_FORMAT_EXTENSIBLE. Send the API the plain 16-bit WAV it is
+    // known to take, written from the samples just decoded.
+    if (clip?.name === taken.name) clip.blob = new Blob([R.encodeWav(clip.channels, clip.sampleRate)], { type: 'audio/wav' });
+  } catch (e) {
+    // A place that stopped working (moved, or no longer writable) is asked for again next time.
+    try {
+      localStorage.removeItem(CAPTURE_STORE);
+    } catch {
+      /* nothing stored */
+    }
+    say(e.message, true);
+  } finally {
+    progress(null);
+    capturing = false;
+    paintLunaNote();
+  }
 }
 
 /** The clip as the request sends it: itself, or re-encoded with silence in front for a lead. */
@@ -513,6 +582,14 @@ async function bindSession() {
   keep(session.tracks.onChange(renderTracks));
   for (const track of session.visibleTracks) keep(track.name.onChange(renderTracks));
   $('add').disabled = !!working;
+  // What "Use the LUNA selection" would take follows the selection and the tempo map.
+  await session.musical.ready().catch(() => {});
+  const context = session.context;
+  for (const prop of [context.selectionStart, context.selectionStop, context.selectionTracks, session.focusedTrack]) {
+    keep(prop.onChange(paintLunaNote));
+  }
+  keep(session.musical.timeline.onChange(paintLunaNote));
+  paintLunaNote();
 }
 
 async function connect() {
@@ -531,6 +608,10 @@ async function connect() {
   // and plays the preview.
   Luna.bindShortcuts(luna, { bindings: { togglePlayback: [] } });
   await loadKey();
+  // Taking audio from the session needs LUNA's UI (to bounce to a file) and LUNA's own
+  // window (to read the file back), so it is offered only there.
+  canCapture = Luna.isEmbeddedInLuna() && (await luna.gui.available().catch(() => false));
+  showMode();
   await luna.sessions.ready();
   luna.sessions.focused.onChange(bindSession);
   luna.sessions.items.onChange(bindSession);
@@ -590,6 +671,7 @@ dropBox.addEventListener('drop', (e) => {
   takeFile(e.dataTransfer.files[0]);
 });
 $('clip-remove').onclick = removeClip;
+$('from-luna').onclick = captureFromLuna;
 $('use-result').onclick = useResult;
 $('reuse').onclick = useResult;
 

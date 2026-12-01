@@ -254,3 +254,66 @@ describe('the audio modes', () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe('taking audio from the session', () => {
+  const ID = 'com.example.test';
+
+  async function selected() {
+    const made = await connected();
+    await made.session.musical.ready();
+    await made.session.context.select({ startTick: 0, stopTick: 32 * Luna.TICKS_PER_BEAT, trackUids: ['Bass'] });
+    await made.engine.settled();
+    await made.luna.settled();
+    return made;
+  }
+  /** Finish the bounce the way LUNA would, once the mock has been asked to start it. */
+  async function finishBounce(engine, state = 'completed') {
+    const read = () => engine.requests.find((r) => r.verb === 'get' && r.path.startsWith('/renders/'));
+    await Luna.settle(() => engine.requests.some((r) => r.path === '/renders/start') && !!read(), 'the bounce to start');
+    const uid = read().path.split('/')[2].split('?')[0];
+    engine.finishRender(uid, { state });
+  }
+
+  it('says what is missing until a long enough range is selected', async () => {
+    const { engine, luna, session } = await connected();
+    await session.musical.ready();
+    expect(logic.captureTarget(session).problem).toBe('Select a range or a clip on the LUNA timeline.');
+    await session.context.select({ startTick: 0, stopTick: 4 * Luna.TICKS_PER_BEAT, trackUids: ['Bass'] });
+    await engine.settled();
+    await luna.settled();
+    expect(logic.captureTarget(session).problem).toBe('The selection is 0:02 long. Select between 6 and 380 seconds.');
+  });
+
+  it('reads the selected range on the selected track', async () => {
+    const { session } = await selected();
+    expect(logic.captureTarget(session)).toEqual({ trackId: 'Bass', trackName: 'Bass', startTick: 0, stopTick: 32 * Luna.TICKS_PER_BEAT, seconds: 16, problem: undefined });
+  });
+
+  it('bounces that range to a file, reads it back, and leaves the session as it was', async () => {
+    const { engine, luna, session } = await selected();
+    engine.addNode('/gui/add_ons/' + ID, { properties: {} });
+    engine.mediaFiles['C:/Bounces/in.wav'] = true;
+    const sources = session.sources.items.length;
+    const urls = [];
+    const readUrl = async (url) => (urls.push(url), wav(1));
+    const run = logic.capture(session, luna.gui, { target: logic.captureTarget(session), path: 'C:/Bounces/in.wav', addOnId: ID, readUrl });
+    await finishBounce(engine);
+    const got = await run;
+    expect(got.name).toBe('Bass-selection.wav');
+    expect(logic.wavSeconds(got.bytes)).toBeCloseTo(1, 5);
+    expect(urls).toHaveLength(1);
+    expect(engine.mediaServed).toEqual([{ addOnId: ID, path: 'C:/Bounces/in.wav' }]);
+    await engine.settled();
+    await luna.settled();
+    expect(session.sources.items.length).toBe(sources);
+    expect([session.context.selectionStart.value, session.context.selectionStop.value]).toEqual([0, 32 * Luna.TICKS_PER_BEAT]);
+  });
+
+  it('stops when LUNA aborts the bounce', async () => {
+    const { engine, luna, session } = await selected();
+    const run = logic.capture(session, luna.gui, { target: logic.captureTarget(session), path: 'C:/Bounces/in.wav', addOnId: ID, readUrl: async () => wav(1) });
+    const failed = expect(run).rejects.toThrow(/could not bounce the selection/);
+    await finishBounce(engine, 'aborted');
+    await failed;
+  });
+});

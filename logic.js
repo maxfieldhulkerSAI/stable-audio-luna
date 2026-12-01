@@ -192,6 +192,62 @@ const AddOnLogic = {
     return undefined;
   },
 
+  /**
+   * What "use the timeline selection" would take from the session: the selected range on the
+   * first selected track (else the focused one). `problem` says why it cannot be taken.
+   */
+  captureTarget(session) {
+    const context = session.context;
+    const startTick = context.selectionStart.value;
+    const stopTick = context.selectionStop.value;
+    const trackId = context.selectionTracks.value?.[0] ?? session.focusedTrack.value?.id;
+    const track = trackId ? session.tracks.byId(trackId) : undefined;
+    if (!track) return { problem: 'Select a track in LUNA.' };
+    const trackName = track.name.value ?? track.id;
+    if (!(stopTick > startTick)) return { trackName, problem: 'Select a range or a clip on the LUNA timeline.' };
+    const timeline = session.musical.timeline;
+    if (!timeline.tempoLoaded) return { trackName, problem: 'Reading the session...' };
+    const seconds = timeline.seconds(stopTick) - timeline.seconds(startTick);
+    const { AUDIO_MIN_SECONDS: min, MAX_SECONDS: max } = AddOnRegion;
+    const problem = seconds < min || seconds > max ? `The selection is ${AddOnRegion.formatTime(seconds)} long. Select between ${min} and ${max} seconds.` : undefined;
+    return { trackId, trackName, startTick, stopTick, seconds, problem };
+  },
+
+  /**
+   * Take audio out of the session: LUNA bounces `target`'s range of its track to `path` (a
+   * WAV the user chose a place for; the page cannot write files itself), then serves that file
+   * to this Add On's page, which reads its bytes with `readUrl`. Nothing is added to the
+   * session, and LUNA puts the user's selection back after the render.
+   */
+  async capture(session, gui, { target, path, addOnId, readUrl, onProgress = () => {} }) {
+    const playhead = session.transport.tick;
+    // LUNA leaves the selection and the playhead at the end of what it rendered (measured on
+    // LUNA 3.1.2), so both are put back here once the render has settled.
+    const selection = session.context.snapshot();
+    const { render } = await session.bounce({
+      channelUids: [target.trackId],
+      name: 'Stable Audio input',
+      outputPaths: [path],
+      range: { startTick: target.startTick, stopTick: target.stopTick },
+    });
+    const stop = render.progress.onChange(() => onProgress(render.progress.value ?? 0));
+    try {
+      await render.done();
+    } catch (e) {
+      // A short offline render can finish and be dropped before it is seen to (the SDK's
+      // fact 44): the file is written all the same, so only a real failure stops here.
+      if (e.code !== 'removed') throw new Error(`LUNA could not bounce the selection (${e.code ?? e.message}).`);
+    } finally {
+      stop();
+      await session.transport.seek(playhead).catch(() => {});
+      await session.context.restore(selection).catch(() => {});
+    }
+    const url = await gui.serveMediaFile(addOnId, path);
+    const bytes = await readUrl(url);
+    if (!AddOnLogic.wavSeconds(bytes)) throw new Error('LUNA wrote the bounce, but it did not read back as a WAV.');
+    return { bytes, name: `${String(target.trackName).replace(/[^\w .-]+/g, '').trim() || 'luna'}-selection.wav` };
+  },
+
   /** Rows for the destination menu: "New track", then the session's audio tracks. */
   destinations(session) {
     const rows = [{ id: AddOnLogic.NEW_TRACK, name: 'New stereo track' }];
